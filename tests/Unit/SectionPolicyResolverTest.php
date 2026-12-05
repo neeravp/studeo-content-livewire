@@ -21,7 +21,7 @@ use Studeo\ContentLivewire\Support\SectionPolicyResolver;
 function loadContentBlueprintFixtures(): BlueprintRegistry
 {
     $files = new Filesystem;
-    $fixtures = dirname(__DIR__, 3).'/Content/tests/Fixtures/Blueprints';
+    $fixtures = dirname(__DIR__).'/Fixtures/Blueprints';
     $registry = new BlueprintRegistry;
     $registry->register((new PhpBlueprintLoader($files))->load("{$fixtures}/fluxnrg_landing.php"));
     $registry->register((new JsonBlueprintLoader($files))->load("{$fixtures}/kjkce_department.json"));
