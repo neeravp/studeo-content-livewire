@@ -1,0 +1,75 @@
+{
+    "name": "studeo/content-livewire",
+    "description": "Livewire 4 dual-mode renderer and visual editor for studeo/content.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "illuminate/console": "^13.0",
+        "illuminate/filesystem": "^13.0",
+        "illuminate/http": "^13.0",
+        "illuminate/routing": "^13.0",
+        "illuminate/support": "^13.0",
+        "illuminate/view": "^13.0",
+        "livewire/livewire": "^4.4",
+        "studeo/blade-ui": "^0.1",
+        "studeo/content": "^0.1",
+        "studeo/images": "^0.1"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.13",
+        "laravel/pint": "^1.27",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^5.2",
+        "pestphp/pest-plugin-laravel": "^5.0",
+        "phpstan/phpstan": "<2.3.6",
+        "studeo/check": "^0.1.0"
+    },
+    "conflict": {
+        "studeo/content-inertia-vue": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "Studeo\\ContentLivewire\\": ""
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Studeo\\ContentLivewire\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Studeo\\ContentLivewire\\ContentLivewireServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "process-timeout": 900,
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "scripts": {
+        "test": [
+            "pest",
+            "@test:mysql"
+        ],
+        "test:mysql": "pest -c phpunit.mysql.xml.dist",
+        "pint": "pint --dirty --format agent",
+        "lint": "pint --test",
+        "analyse": [
+            "phpstan analyse -c phpstan.neon.dist --memory-limit=1G",
+            "npm run check:js @no_additional_args"
+        ],
+        "check": "vendor/bin/check",
+        "build:js": "npm run build:js",
+        "check:js": "npm run check:js",
+        "browser": [
+            "npx playwright install chromium firefox webkit @no_additional_args",
+            "npm run test:browser"
+        ]
+    }
+}

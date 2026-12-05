@@ -1,0 +1,18 @@
+{
+    "name": "studeo-content-livewire",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build:js": "vite build",
+        "check:js": "tsc --noEmit",
+        "test:browser": "playwright test",
+        "host": "node tests/browser/support/serve.mjs"
+    },
+    "devDependencies": {
+        "@playwright/test": "1.65.0",
+        "@tailwindcss/cli": "4.3.5",
+        "tailwindcss": "4.3.5",
+        "typescript": "6.0.3",
+        "vite": "8.3.7"
+    }
+}

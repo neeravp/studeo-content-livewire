@@ -1,0 +1,64 @@
+/* Optional host CSS custom properties and scoped editor styling for studeo/content-livewire. */
+@layer components {
+    :root {
+        --content-surface: var(--studeo-color-surface, #ffffff);
+        --content-surface-subtle: var(--studeo-color-field, #f4f4f5);
+        --content-border: var(--studeo-color-border, #e4e4e7);
+        --content-text: var(--studeo-color-text, #18181b);
+        --content-muted: var(--studeo-color-text-muted, #52525b);
+        --content-accent: var(--studeo-color-accent, #7c3aed);
+        --content-accent-foreground: var(--studeo-color-accent-foreground, #ffffff);
+        --content-danger: var(--studeo-color-danger, #dc2626);
+        --content-success: var(--studeo-color-success, #15803d);
+        --content-warning: var(--studeo-color-warning, #b45309);
+        --content-radius-control: var(--studeo-radius-control, 0.375rem);
+        --content-radius-container: var(--studeo-radius-container, 0.75rem);
+        --content-font-mono: var(--studeo-font-family-mono, ui-monospace, monospace);
+    }
+
+    .studeo-content-shell {
+        color: var(--content-text);
+        background-color: var(--studeo-color-background, #fafafa);
+        min-height: 100vh;
+    }
+
+    .studeo-content-token-probe {
+        color: var(--content-accent);
+        border-color: var(--content-border);
+        background-color: var(--content-surface);
+        border-radius: var(--content-radius-container);
+    }
+
+    [data-studeo-scope].studeo-content-editor-bar {
+        background-color: var(--studeo-color-surface);
+        border-color: var(--studeo-color-border);
+        color: var(--studeo-color-text);
+    }
+
+    [data-studeo-scope].studeo-content-drawer {
+        background-color: var(--studeo-color-surface);
+        border-color: var(--studeo-color-border);
+        color: var(--studeo-color-text);
+    }
+
+    [data-studeo-scope] .studeo-content-focal-surface {
+        background-color: var(--studeo-color-field);
+        border-color: var(--studeo-color-border-strong);
+    }
+
+    [data-studeo-scope].studeo-content-image-placeholder {
+        background-color: var(--studeo-color-field);
+        border-color: var(--studeo-color-border-strong);
+        color: var(--studeo-color-text-muted);
+    }
+
+    [data-studeo-scope].studeo-content-structural-bar {
+        background-color: var(--studeo-color-field);
+        border-color: var(--studeo-color-border);
+        color: var(--studeo-color-text);
+    }
+
+    [data-content-hidden="true"] {
+        opacity: 0.6;
+    }
+}
