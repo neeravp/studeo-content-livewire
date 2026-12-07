@@ -11,6 +11,12 @@ class HarnessCspMiddleware
 {
     public function handle(Request $request, Closure $next): Response
     {
+        $maxBytes = $request->hasSession() ? $request->session()->get('harness_image_max_bytes') : null;
+
+        if (is_int($maxBytes) && $maxBytes > 0) {
+            config(['images.presets.image.max_bytes' => $maxBytes]);
+        }
+
         $csp = $request->hasSession() && $request->session()->get('harness_csp') === true;
         $nonce = $csp ? Vite::useCspNonce() : null;
         $response = $next($request);

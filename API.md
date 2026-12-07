@@ -20,13 +20,14 @@ Public surface of `studeo/content-livewire` under namespace `Studeo\ContentLivew
 | `Studeo\ContentLivewire\Support\BlockRendererRegistry` | Registry mapping custom block types to host Blade views and optional edit-mode views. |
 | `Studeo\ContentLivewire\Support\EmbedViewRegistry` | Registry mapping allowlisted embed providers to host Blade views, failing closed when embeds are disabled. |
 | `Studeo\ContentLivewire\Support\ContentMarkup` | Safe URL, focal `object-position`, lightbox ID, and list variant helpers for public Blade renderers. |
-| `Studeo\ContentLivewire\Support\ContentMutationService` | Fail-closed wrapper around core draft lifecycle, block update, and media upload Actions. |
+| `Studeo\ContentLivewire\Support\ContentMutationService` | Fail-closed wrapper around core draft lifecycle, block update, and preset-bounded media upload Actions. |
+| `Studeo\ContentLivewire\Support\MediaUploadPolicy` | Resolves per-preset `max_bytes`, `max_kb`, and accepted MIME types from `Studeo\Content\Contracts\ContentMediaResolver::requirements()` with `content-livewire.upload_max_kb` and `image/*` fallbacks. |
 | `Studeo\ContentLivewire\Support\DraftTargetGuard` | Verifies mutation targets belong to an active draft document and expected document scope. |
 | `Studeo\ContentLivewire\Support\ListItemMutationService` | Nested list item CRUD, sibling reorder, and max-depth-bounded indent/outdent collaborator. |
 | `Studeo\ContentLivewire\Support\BlockStateReader` | Resolves scalar/array block snapshots and per-section editability without leaking core DTOs into Livewire state. |
 | `Studeo\ContentLivewire\Support\InspectorFormMapper` | Maps block view data to plain inspector form arrays and clamps focal coordinates. |
 | `Studeo\ContentLivewire\Support\BlueprintInspectorPolicy` | Resolves blueprint editable field and list-item field allowlists via `Studeo\Content\Services\BlueprintFieldPolicyResolver` and filters inspector mutation payloads. |
-| `Studeo\ContentLivewire\Support\BlockInspectorCoordinator` | Coordinates inspector open/save persistence, file uploads, and flat list tree serialization. |
+| `Studeo\ContentLivewire\Support\BlockInspectorCoordinator` | Coordinates inspector open/save persistence, preset-constrained file uploads, staged-upload feedback, and flat list tree serialization. |
 | `Studeo\ContentLivewire\Support\SectionArticleMutationService` | Fail-closed wrapper around core section and article creation, update, repeatable stamping, reorder, and delete Actions. |
 | `Studeo\ContentLivewire\Support\BlockStructureMutationService` | Fail-closed wrapper around structural block creation, visibility toggles, slot reordering, deletion, and section `allowedBlockTypes` filtering. |
 | `Studeo\ContentLivewire\Support\StructuralFormMapper` | Pure scalar form and preset option mapper for section and article structural inspectors. |
@@ -36,7 +37,7 @@ Public surface of `studeo/content-livewire` under namespace `Studeo\ContentLivew
 | `Studeo\ContentLivewire\Livewire\DraftToolbar` | Livewire toolbar for Start Draft, Preview toggle, and confirmed Publish/Discard transitions. |
 | `Studeo\ContentLivewire\Livewire\InlineTextEditor` | Livewire inline click-to-edit component for plain, markdown, and sanitized HTML text blocks. |
 | `Studeo\ContentLivewire\Livewire\BlockLiveFrame` | Livewire edit-mode block wrapper dispatching inspector open triggers and refreshing after saves. |
-| `Studeo\ContentLivewire\Livewire\BlockInspectorDrawer` | Contextual Livewire inspector drawer for image upload/focal picker, nested list items, CTA, embeds, and custom block editors. |
+| `Studeo\ContentLivewire\Livewire\BlockInspectorDrawer` | Contextual Livewire inspector drawer for image upload/focal picker with upload error surfacing and staged-upload confirmation, nested list items, CTA, embeds, and custom block editors. |
 | `Studeo\ContentLivewire\Livewire\StructuralInspectorDrawer` | Slide-over Livewire drawer editing section and article metadata, layout/variant presets, and visibility. |
 | `Studeo\ContentLivewire\Livewire\StructuralActionBar` | Livewire structural bar mounted inside bespoke host Blade templates in edit mode. |
 | `Studeo\ContentLivewire\Support\Components\Document` | Class-based root `<x-content::document>` Blade component establishing `ContentRenderContext` before slot evaluation. |

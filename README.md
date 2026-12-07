@@ -11,7 +11,7 @@ Livewire 4 dual-mode renderer and visual editor for `studeo/content` built with 
 
 ## Status
 
-Published for the maintainer's own use and offered as-is under the MIT license. The version line is `0.x`: a minor release may break, so pin `^0.1`. Issues and pull requests may go unanswered; forks are welcome. Security reports go through the private reporting route in [SECURITY.md](SECURITY.md).
+Published for the maintainer's own use and offered as-is under the MIT license. The version line is `0.x`: a minor release may break, so pin a minor constraint in `composer.json`. Issues and pull requests may go unanswered; forks are welcome. Security reports go through the private reporting route in [SECURITY.md](SECURITY.md).
 
 ## Requirements
 
@@ -26,7 +26,7 @@ Published for the maintainer's own use and offered as-is under the MIT license. 
 Install the package via Composer (mutually exclusive with `studeo/content-inertia-vue`):
 
 ```bash
-composer require studeo/content-livewire:^0.1
+composer require studeo/content-livewire
 ```
 
 Run the core Content installer if not already configured, then run the non-destructive frontend guide command:

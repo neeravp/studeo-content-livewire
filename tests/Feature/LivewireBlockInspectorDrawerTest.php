@@ -12,6 +12,7 @@ use Studeo\Content\Actions\CreateDocumentAction;
 use Studeo\Content\Actions\CreateSectionAction;
 use Studeo\Content\Contracts\BlockTypeDefinition;
 use Studeo\Content\Contracts\ContentActorResolver;
+use Studeo\Content\Contracts\ContentMediaResolver;
 use Studeo\Content\Contracts\EmbedResolver;
 use Studeo\Content\Data\CreateArticleInput;
 use Studeo\Content\Data\CreateBlockInput;
@@ -23,6 +24,7 @@ use Studeo\Content\Models\CtaBlock;
 use Studeo\Content\Models\ImageBlock;
 use Studeo\Content\Models\TextBlock;
 use Studeo\Content\Services\BlockTypeRegistry;
+use Studeo\Content\Services\NullContentMediaResolver;
 use Studeo\ContentLivewire\Livewire\BlockInspectorDrawer;
 use Studeo\ContentLivewire\Livewire\BlockLiveFrame;
 use Studeo\ContentLivewire\Support\BlockRendererRegistry;
@@ -255,4 +257,278 @@ it('inspects and updates text, image upload with focal picker, list items, cta, 
         @unlink($customDir.'/badge-ed.blade.php');
         @rmdir($customDir);
     }
+});
+
+it('surfaces Livewire upload errors, per-preset constraints, and staged-upload feedback in the image inspector', function (): void {
+    Storage::fake('public');
+
+    app()->bind(ContentActorResolver::class, fn (): ContentActorResolver => new class implements ContentActorResolver
+    {
+        public function resolveActorId(): string
+        {
+            return 'editor-1';
+        }
+    });
+
+    $doc = app(CreateDocumentAction::class)(CreateDocumentInput::fromValidated([
+        'documentable_type' => 'page',
+        'documentable_id' => 'inspector-upload-1',
+        'state' => DocumentState::Draft->value,
+    ]), 'editor-1');
+
+    $section = app(CreateSectionAction::class)($doc, CreateSectionInput::fromValidated([
+        'key' => 'main',
+        'heading' => 'Main',
+    ]), 'editor-1');
+
+    $article = app(CreateArticleAction::class)($section, CreateArticleInput::fromValidated([
+        'key' => 'lead',
+        'layout' => 'default',
+    ]), 'editor-1');
+
+    $defaultImage = app(CreateBlockAction::class)($article, CreateBlockInput::fromValidated([
+        'type' => 'image',
+        'slot' => 'default',
+        'key' => 'default_visual',
+        'payload' => ['alt_text' => 'Default visual'],
+    ]), 'editor-1');
+
+    $bannerImage = app(CreateBlockAction::class)($article, CreateBlockInput::fromValidated([
+        'type' => 'image',
+        'slot' => 'default',
+        'key' => 'banner_visual',
+        'payload' => ['alt_text' => 'Banner visual', 'media_preset' => 'banner'],
+    ]), 'editor-1');
+
+    config(['images.presets.tight' => [
+        'ratio' => null,
+        'widths' => [64],
+        'quality' => 80,
+        'max_bytes' => 512000,
+        'accept' => ['png', 'webp'],
+    ]]);
+
+    $tightImage = app(CreateBlockAction::class)($article, CreateBlockInput::fromValidated([
+        'type' => 'image',
+        'slot' => 'default',
+        'key' => 'tight_visual',
+        'payload' => ['alt_text' => 'Tight visual', 'media_preset' => 'tight'],
+    ]), 'editor-1');
+
+    // Default preset (image) passes 10 MB and normalized MIME accept list
+    Livewire::test(BlockInspectorDrawer::class, ['documentId' => $doc->id])
+        ->call('openBlock', $defaultImage->id, 'main')
+        ->assertSee('data-max-size="10485760"', false)
+        ->assertSee('data-accept="image/jpeg,image/png,image/webp,image/gif"', false);
+
+    // Explicit banner preset passes 20 MB
+    Livewire::test(BlockInspectorDrawer::class, ['documentId' => $doc->id])
+        ->call('openBlock', $bannerImage->id, 'main')
+        ->assertSee('data-max-size="20971520"', false);
+
+    // Custom preset passes 512000 bytes and image/png,image/webp
+    Livewire::test(BlockInspectorDrawer::class, ['documentId' => $doc->id])
+        ->call('openBlock', $tightImage->id, 'main')
+        ->assertSee('data-max-size="512000"', false)
+        ->assertSee('data-accept="image/png,image/webp"', false);
+
+    // Null requirements fall back to config upload_max_kb * 1024 and image/*
+    config(['content-livewire.upload_max_kb' => 2048]);
+    $originalResolver = app(ContentMediaResolver::class);
+    app()->bind(ContentMediaResolver::class, NullContentMediaResolver::class);
+
+    try {
+        Livewire::test(BlockInspectorDrawer::class, ['documentId' => $doc->id])
+            ->call('openBlock', $defaultImage->id, 'main')
+            ->assertSee('data-max-size="2097152"', false)
+            ->assertSee('data-accept="image/*"', false);
+    } finally {
+        app()->instance(ContentMediaResolver::class, $originalResolver);
+        config(['content-livewire.upload_max_kb' => 10240]);
+    }
+
+    // Livewire _uploadErrored JSON validation error surfaces inside <x-studeo::file-input>
+    Livewire::test(BlockInspectorDrawer::class, ['documentId' => $doc->id])
+        ->call('openBlock', $defaultImage->id, 'main')
+        ->call(
+            '_uploadErrored',
+            'mediaUpload',
+            json_encode(['errors' => ['files.0' => ['The upload exceeds the server limit.']]], JSON_THROW_ON_ERROR),
+            false,
+        )
+        ->assertHasErrors('mediaUpload')
+        ->assertSee('data-studeo-invalid', false)
+        ->assertSee('data-studeo-file-input-error', false)
+        ->assertSee('The upload exceeds the server limit.')
+        ->assertDontSee('data-content-image-upload-staged', false);
+
+    // Livewire _uploadErrored with null (HTTP 413 / PHP upload limit) surfaces fallback error
+    Livewire::test(BlockInspectorDrawer::class, ['documentId' => $doc->id])
+        ->call('openBlock', $defaultImage->id, 'main')
+        ->call('_uploadErrored', 'mediaUpload', null, false)
+        ->assertHasErrors('mediaUpload')
+        ->assertSee('data-studeo-file-input-error', false)
+        ->assertSee('failed to upload');
+
+    // Server-side ValidationException during updatedMediaUpload surfaces on mediaUpload
+    $oversizedForTight = UploadedFile::fake()->image('too-big.png', 64, 64)->size(600);
+    Livewire::test(BlockInspectorDrawer::class, ['documentId' => $doc->id])
+        ->call('openBlock', $tightImage->id, 'main')
+        ->set('mediaUpload', $oversizedForTight)
+        ->assertHasErrors('mediaUpload')
+        ->assertSet('mediaUpload', null)
+        ->assertSee('data-studeo-file-input-error', false)
+        ->assertDontSee('data-content-image-upload-staged', false);
+
+    // Server-side ContentMediaException::rejected surfaces on mediaUpload
+    $notAnImage = UploadedFile::fake()->create('notes.txt', 10, 'text/plain');
+    Livewire::test(BlockInspectorDrawer::class, ['documentId' => $doc->id])
+        ->call('openBlock', $tightImage->id, 'main')
+        ->set('mediaUpload', $notAnImage)
+        ->assertHasErrors('mediaUpload')
+        ->assertSet('mediaUpload', null)
+        ->assertSee('data-studeo-file-input-error', false)
+        ->assertDontSee('data-content-image-upload-staged', false);
+
+    // Valid upload clears errors, updates preview_url, resets mediaUpload, shows staged feedback, and saves
+    $validUpload = UploadedFile::fake()->image('hero-shot.png', 64, 64);
+    Livewire::test(BlockInspectorDrawer::class, ['documentId' => $doc->id])
+        ->call('openBlock', $defaultImage->id, 'main')
+        ->call('_uploadErrored', 'mediaUpload', null, false)
+        ->assertHasErrors('mediaUpload')
+        ->set('mediaUpload', $validUpload)
+        ->assertHasNoErrors('mediaUpload')
+        ->assertSet('mediaUpload', null)
+        ->assertDontSee('data-studeo-file-input-error', false)
+        ->assertSee('data-content-image-upload-staged', false)
+        ->assertSee('hero-shot.png uploaded. Click Save changes to apply it to this block.')
+        ->call('saveBlock')
+        ->assertSet('open', false);
+
+    $savedImage = ImageBlock::query()->where('block_id', $defaultImage->id)->firstOrFail();
+    expect($savedImage->media_ref)->not->toBeNull();
+});
+
+it('renders a header Save shortcut alongside the footer Save changes button only for editable block types', function (): void {
+    app()->bind(ContentActorResolver::class, fn (): ContentActorResolver => new class implements ContentActorResolver
+    {
+        public function resolveActorId(): string
+        {
+            return 'editor-1';
+        }
+    });
+
+    $doc = app(CreateDocumentAction::class)(CreateDocumentInput::fromValidated([
+        'documentable_type' => 'page',
+        'documentable_id' => 'inspector-header-save-1',
+        'state' => DocumentState::Draft->value,
+    ]), 'editor-1');
+
+    $section = app(CreateSectionAction::class)($doc, CreateSectionInput::fromValidated([
+        'key' => 'main',
+        'heading' => 'Main',
+    ]), 'editor-1');
+
+    $article = app(CreateArticleAction::class)($section, CreateArticleInput::fromValidated([
+        'key' => 'lead',
+        'layout' => 'default',
+    ]), 'editor-1');
+
+    $imageBlock = app(CreateBlockAction::class)($article, CreateBlockInput::fromValidated([
+        'type' => 'image',
+        'slot' => 'default',
+        'key' => 'visual',
+        'payload' => ['alt_text' => 'Initial alt'],
+    ]), 'editor-1');
+
+    app(BlockTypeRegistry::class)->register(
+        new class implements BlockTypeDefinition
+        {
+            public function type(): string
+            {
+                return 'readonly_widget';
+            }
+
+            public function modelClass(): string
+            {
+                return TextBlock::class;
+            }
+
+            public function defaultPayload(): array
+            {
+                return ['code' => 'R'];
+            }
+
+            public function validatePayload(array $payload): array
+            {
+                return $payload;
+            }
+
+            public function persist(int $blockId, array $payload): Model
+            {
+                return new TextBlock;
+            }
+
+            public function hydrateBatch(array $blockIds): array
+            {
+                return [];
+            }
+
+            public function serialize(Model $typedBlock): array
+            {
+                return [];
+            }
+
+            public function cloneToBlock(Model $sourceTypedBlock, int $targetBlockId): Model
+            {
+                return new TextBlock;
+            }
+        },
+    );
+
+    $readonlyBlock = app(CreateBlockAction::class)($article, CreateBlockInput::fromValidated([
+        'type' => 'readonly_widget',
+        'slot' => 'default',
+        'key' => 'readonly',
+    ]), 'editor-1');
+
+    $editableDrawer = Livewire::test(BlockInspectorDrawer::class, ['documentId' => $doc->id])
+        ->call('openBlock', $imageBlock->id, 'main');
+
+    $dom = new DOMDocument;
+    @$dom->loadHTML($editableDrawer->html(true));
+    $xpath = new DOMXPath($dom);
+    $headerButtons = $xpath->query('//*[@data-content-inspector-header-save]');
+    $footerButtons = $xpath->query('//*[@data-content-inspector-save]');
+
+    assert($headerButtons instanceof DOMNodeList);
+    assert($footerButtons instanceof DOMNodeList);
+
+    $headerButton = $headerButtons->item(0);
+    $footerButton = $footerButtons->item(0);
+
+    assert($headerButton instanceof DOMElement);
+    assert($footerButton instanceof DOMElement);
+
+    expect($headerButtons->length)->toBe(1)
+        ->and(trim($headerButton->textContent))->toBe('Save')
+        ->and($headerButton->getAttribute('wire:click'))->toBe('saveBlock')
+        ->and($footerButtons->length)->toBe(1)
+        ->and(trim($footerButton->textContent))->toBe('Save changes');
+
+    $editableDrawer
+        ->assertSee('data-content-inspector-header-save', false)
+        ->assertSee('data-content-inspector-save', false)
+        ->assertSee('Save changes')
+        ->set('form.alt_text', 'Saved from header')
+        ->call('saveBlock')
+        ->assertSet('open', false);
+
+    expect(ImageBlock::query()->where('block_id', $imageBlock->id)->firstOrFail()->alt_text)
+        ->toBe('Saved from header');
+
+    Livewire::test(BlockInspectorDrawer::class, ['documentId' => $doc->id])
+        ->call('openBlock', $readonlyBlock->id, 'main')
+        ->assertDontSee('data-content-inspector-header-save', false)
+        ->assertDontSee('data-content-inspector-save', false);
 });

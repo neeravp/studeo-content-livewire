@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Studeo\ContentLivewire\Support;
 
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Contracts\Validation\Factory as ValidationFactory;
 use Illuminate\Http\UploadedFile;
 use Studeo\Content\Actions\DiscardDraftAction;
@@ -41,7 +40,7 @@ final class ContentMutationService
         private readonly DraftTargetGuard $draftGuard,
         private readonly HttpCapabilitiesResolver $capabilities,
         private readonly ValidationFactory $validator,
-        private readonly ConfigRepository $config,
+        private readonly MediaUploadPolicy $uploadPolicy,
     ) {}
 
     public function startDraft(string $documentableType, string $documentableId, ?string $blueprintKey = null): Document
@@ -105,7 +104,7 @@ final class ContentMutationService
         ?string $documentableId = null,
     ): StoredMediaData {
         $actorId = $this->requireActorId();
-        $maxKb = $this->uploadMaxKb();
+        $maxKb = $this->uploadPolicy->maxKilobytes($preset);
         $this->validator->make(['file' => $file], [
             'file' => ['required', 'file', "max:{$maxKb}"],
         ])->validate();
@@ -143,12 +142,5 @@ final class ContentMutationService
             'payload.link_url' => ['sometimes', 'nullable', 'string', new SafeUrlRule],
             'payload.url' => ['sometimes', 'nullable', 'string', new SafeUrlRule],
         ])->validate();
-    }
-
-    private function uploadMaxKb(): int
-    {
-        $configured = $this->config->get('content-livewire.upload_max_kb', 10240);
-
-        return is_numeric($configured) ? max(1, (int) $configured) : 10240;
     }
 }

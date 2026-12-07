@@ -77,9 +77,8 @@ final class BlockInspectorDrawer extends Component
 
     public function closeDrawer(): void
     {
-        $this->open = false;
-        $this->errorMessage = null;
-        $this->mediaUpload = null;
+        $this->reset(['open', 'errorMessage', 'mediaUpload']);
+        $this->resetValidation('mediaUpload');
     }
 
     public function updatedMediaUpload(BlockInspectorCoordinator $coordinator): void
@@ -89,11 +88,13 @@ final class BlockInspectorDrawer extends Component
         }
 
         $this->errorMessage = null;
+        $this->resetValidation('mediaUpload');
+        unset($this->form['staged_upload_name']);
 
         try {
             $this->form = $coordinator->uploadImage($this->documentId, $this->mediaUpload, $this->form);
         } catch (ValidationException|ContentException $exception) {
-            $this->errorMessage = $exception->getMessage();
+            $this->addError('mediaUpload', $exception->getMessage());
         } finally {
             $this->mediaUpload = null;
         }
@@ -178,7 +179,7 @@ final class BlockInspectorDrawer extends Component
         /** @var view-string $viewName */
         $viewName = 'content-livewire::livewire.block-inspector-drawer';
 
-        return view($viewName, $coordinator->viewData($this->documentId, $this->blockType, $this->fieldPolicy, $renderers, $embeds));
+        return view($viewName, $coordinator->viewData($this->documentId, $this->blockType, $this->fieldPolicy, $renderers, $embeds, $this->form));
     }
 
     private function canCreateListItem(): bool
@@ -188,17 +189,13 @@ final class BlockInspectorDrawer extends Component
 
     private function resetTransientState(int $blockId, ?string $sectionKey): void
     {
-        $this->errorMessage = null;
-        $this->mediaUpload = null;
-        $this->editingListItemId = null;
+        $this->reset(['errorMessage', 'mediaUpload', 'editingListItemId', 'fieldPolicy']);
+        $this->resetValidation('mediaUpload');
         $this->blockId = $blockId;
         $this->sectionKey = $sectionKey;
-        $this->fieldPolicy = ['block' => null, 'list_item' => null];
     }
 
-    /**
-     * @param  array{blockType: string, form: array<string, mixed>, listItems: list<array<string, mixed>>, editableFields: list<string>|null, listItemEditableFields: list<string>|null}|null  $loaded
-     */
+    /** @param  array{blockType: string, form: array<string, mixed>, listItems: list<array<string, mixed>>, editableFields: list<string>|null, listItemEditableFields: list<string>|null}|null  $loaded */
     private function applyLoadedState(?array $loaded): void
     {
         if ($loaded === null) {

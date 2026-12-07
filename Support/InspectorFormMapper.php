@@ -110,7 +110,7 @@ final class InspectorFormMapper
     {
         if ($image === null) {
             return [
-                'media_ref' => null, 'media_preset' => '', 'preview_url' => null, 'alt_text' => '',
+                'media_ref' => null, 'media_preset' => '', 'preview_url' => null, 'staged_upload_name' => null, 'alt_text' => '',
                 'title' => '', 'caption' => '', 'link_url' => '', 'focal_x' => '50',
                 'focal_y' => '50', 'frame' => '', 'lightbox' => false,
             ];
@@ -120,6 +120,7 @@ final class InspectorFormMapper
             'media_ref' => $image->mediaRef,
             'media_preset' => (string) ($image->mediaPreset ?? ''),
             'preview_url' => $image->media?->url,
+            'staged_upload_name' => null,
             'alt_text' => $image->altText,
             'title' => (string) ($image->title ?? ''),
             'caption' => (string) ($image->caption ?? ''),

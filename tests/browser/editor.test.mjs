@@ -172,6 +172,9 @@ test('authenticated editor runs draft lifecycle, inline edit, image upload + foc
     });
 
     await expect(page.locator('[data-content-focal-surface] img')).toBeVisible();
+    await expect(page.locator('[data-content-image-upload-staged]')).toBeVisible();
+    await expect(page.locator('[data-content-image-upload-staged]')).toContainText('test-banner.png');
+    await expect(page.locator('[data-content-image-upload-staged]')).toContainText('Save changes');
 
     const xInput = page.locator('input[data-content-focal-x-input]');
     const yInput = page.locator('input[data-content-focal-y-input]');
@@ -235,5 +238,168 @@ test('authenticated editor runs draft lifecycle, inline edit, image upload + foc
     await expect(page.locator('[data-content-draft-status]')).toContainText('Published');
     await expect(page.locator('[data-content-text-body]')).toContainText('Updated editorial copy.');
 
+    expect(errors).toEqual([]);
+});
+
+test('enforces per-preset client upload limits, surfaces Livewire upload errors on morph, and shows staged feedback on recovery', async ({ page }) => {
+    const errors = [];
+    let allowUploadHttpError = false;
+
+    page.on('console', (message) => {
+        if (message.type() !== 'error') {
+            return;
+        }
+
+        const text = message.text();
+        if (allowUploadHttpError && (text.includes('422') || text.includes('413') || text.includes('upload-file'))) {
+            return;
+        }
+
+        errors.push(`console.error: ${text}`);
+    });
+    page.on('pageerror', (error) => {
+        errors.push(`pageerror: ${error.message}`);
+    });
+    page.on('requestfailed', (request) => {
+        if (['stylesheet', 'script', 'font', 'image'].includes(request.resourceType())) {
+            errors.push(`requestfailed (${request.resourceType()}): ${request.url()}`);
+        }
+    });
+    page.on('response', (response) => {
+        if (['stylesheet', 'script', 'font', 'image'].includes(response.request().resourceType()) && response.status() >= 400) {
+            errors.push(`subresource ${response.status()} (${response.request().resourceType()}): ${response.url()}`);
+        }
+    });
+    await page.addInitScript(() => {
+        window.addEventListener('securitypolicyviolation', (event) => {
+            window.__clwCspViolations = window.__clwCspViolations || [];
+            window.__clwCspViolations.push(event.violatedDirective);
+        });
+    });
+
+    await page.goto('/_harness/login/editor-1');
+    await page.goto('/_harness/image-max-bytes/1024');
+    await page.goto('/content-livewire-gallery/editor/editorial?reset=1');
+
+    await Promise.all([
+        page.waitForEvent('load'),
+        page.locator('[data-content-draft-start]').click(),
+    ]);
+    await expect(page.locator('[data-content-draft-status]')).toContainText('Draft');
+
+    await page.locator('[data-content-image-placeholder] [data-content-inspect-trigger]').click();
+    await expect(page.locator('[data-content-inspector-drawer]')).toBeVisible();
+
+    const fileInputRoot = page.locator('[data-studeo-file-input]');
+    await expect(fileInputRoot).toHaveAttribute('data-max-size', '1024');
+    await expect(fileInputRoot).toHaveAttribute('data-accept', 'image/jpeg,image/png,image/webp,image/gif');
+
+    // Client-side oversized refusal blocks Livewire upload request
+    let uploadRequests = 0;
+    const onRequest = (request) => {
+        if (request.url().includes('/upload-file')) {
+            uploadRequests += 1;
+        }
+    };
+    page.on('request', onRequest);
+
+    const oversizedBuffer = Buffer.concat([makeTestPngBuffer(64, 64), Buffer.alloc(1500)]);
+    await fileInputRoot.locator('input[type="file"]').setInputFiles({
+        name: 'oversized-banner.png',
+        mimeType: 'image/png',
+        buffer: oversizedBuffer,
+    });
+
+    await expect(page.locator('[data-studeo-file-input-item-error]')).toBeVisible();
+    await expect(page.locator('[data-studeo-file-input-item-error]')).toContainText('1 KB');
+    await expect(fileInputRoot).toHaveAttribute('data-studeo-invalid', '');
+    await expect(page.locator('[data-content-image-upload-staged]')).toHaveCount(0);
+    expect(uploadRequests).toBe(0);
+    page.off('request', onRequest);
+
+    // Clear session max_bytes override and test Livewire 422 & 413 server error surfacing
+    await page.goto('/_harness/image-max-bytes-clear');
+    await page.goto('/content-livewire-gallery/editor/editorial');
+    await page.locator('[data-content-image-placeholder] [data-content-inspect-trigger]').click();
+    await expect(page.locator('[data-content-inspector-drawer]')).toBeVisible();
+
+    allowUploadHttpError = true;
+
+    await page.route('**/livewire*/upload-file*', async (route) => {
+        await route.fulfill({
+            status: 422,
+            contentType: 'application/json',
+            body: JSON.stringify({
+                message: 'The given data was invalid.',
+                errors: { 'files.0': ['The uploaded file exceeds the server limit.'] },
+            }),
+        });
+    });
+
+    await page.locator('[data-studeo-file-input] input[type="file"]').setInputFiles({
+        name: 'server-422.png',
+        mimeType: 'image/png',
+        buffer: makeTestPngBuffer(64, 64),
+    });
+
+    await expect(page.locator('[data-studeo-file-input-error]')).toBeVisible();
+    await expect(page.locator('[data-studeo-file-input-error]')).toContainText('The uploaded file exceeds the server limit.');
+    await expect(page.locator('[data-studeo-file-input]')).toHaveAttribute('data-studeo-invalid', '');
+    await expect(page.locator('[data-content-image-upload-staged]')).toHaveCount(0);
+
+    await page.unroute('**/livewire*/upload-file*');
+    await page.route('**/livewire*/upload-file*', async (route) => {
+        await route.fulfill({
+            status: 413,
+            contentType: 'text/plain',
+            body: 'Payload Too Large',
+        });
+    });
+
+    await page.locator('[data-studeo-file-input] input[type="file"]').setInputFiles({
+        name: 'server-413.png',
+        mimeType: 'image/png',
+        buffer: makeTestPngBuffer(64, 64),
+    });
+
+    await expect(page.locator('[data-studeo-file-input-error]')).toBeVisible();
+    await expect(page.locator('[data-studeo-file-input-error]')).toContainText('failed to upload');
+    await expect(page.locator('[data-content-image-upload-staged]')).toHaveCount(0);
+
+    await page.unroute('**/livewire*/upload-file*');
+    allowUploadHttpError = false;
+
+    // Recovery: valid upload clears error, updates preview, shows staged feedback, and saves
+    await page.locator('[data-studeo-file-input] input[type="file"]').setInputFiles({
+        name: 'recovered-banner.png',
+        mimeType: 'image/png',
+        buffer: makeTestPngBuffer(64, 64),
+    });
+
+    await expect(page.locator('[data-studeo-file-input-error]')).toHaveCount(0);
+    await expect(page.locator('[data-content-image-upload-staged]')).toBeVisible();
+    await expect(page.locator('[data-content-image-upload-staged]')).toContainText('recovered-banner.png');
+    await expect(page.locator('[data-content-image-upload-staged]')).toContainText('Save changes');
+    await expect(page.locator('[data-content-focal-surface] img')).toBeVisible();
+
+    const headerSave = page.locator('[data-content-inspector-header-save]');
+    const footerSave = page.locator('[data-content-inspector-save]');
+    await expect(headerSave).toHaveCount(1);
+    await expect(headerSave).toBeVisible();
+    await expect(headerSave).toContainText('Save');
+    await expect(footerSave).toHaveCount(1);
+    await expect(footerSave).toBeVisible();
+    await expect(footerSave).toContainText('Save changes');
+
+    await headerSave.click();
+    await expect(page.locator('[data-content-inspector-drawer]')).toHaveCount(0);
+
+    const renderedImage = page.locator('figure[data-content-block="banner"] img');
+    await expect(renderedImage).toBeVisible();
+    const naturalWidth = await renderedImage.evaluate((el) => el.naturalWidth);
+    expect(naturalWidth).toBeGreaterThan(0);
+
+    const cspViolations = await page.evaluate(() => window.__clwCspViolations || []);
+    expect(cspViolations).toEqual([]);
     expect(errors).toEqual([]);
 });

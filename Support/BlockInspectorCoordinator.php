@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studeo\ContentLivewire\Support;
 
+use Illuminate\Http\UploadedFile;
 use Studeo\Content\Data\BlockData;
 
 /**
@@ -16,6 +17,7 @@ final class BlockInspectorCoordinator
         private readonly ContentMutationService $mutations,
         private readonly ListItemMutationService $listItems,
         private readonly BlueprintInspectorPolicy $fieldPolicy,
+        private readonly MediaUploadPolicy $uploadPolicy,
     ) {}
 
     /**
@@ -62,6 +64,7 @@ final class BlockInspectorCoordinator
         $form['media_ref'] = $stored->mediaRef;
         $form['media_preset'] = $stored->preset ?? '';
         $form['preview_url'] = $stored->url;
+        $form['staged_upload_name'] = $this->uploadDisplayName($file);
 
         return $form;
     }
@@ -210,6 +213,7 @@ final class BlockInspectorCoordinator
 
     /**
      * @param  array{block: list<string>|null, list_item: list<string>|null}  $fieldPolicy
+     * @param  array<string, mixed>  $form
      * @return array<string, mixed>
      */
     public function viewData(
@@ -218,7 +222,10 @@ final class BlockInspectorCoordinator
         array $fieldPolicy,
         BlockRendererRegistry $renderers,
         EmbedViewRegistry $embeds,
+        array $form = [],
     ): array {
+        $constraints = $this->imageUploadConstraints($blockType, $form);
+
         return [
             'canUpload' => $this->reader->canUploadMedia($documentId),
             'listMaxDepth' => $this->reader->listMaxDepth(),
@@ -227,7 +234,35 @@ final class BlockInspectorCoordinator
             'presets' => config('content-livewire.presets', []),
             'editableFields' => $fieldPolicy['block'],
             'listItemEditableFields' => $fieldPolicy['list_item'],
+            'uploadMaxBytes' => $constraints['max_bytes'],
+            'uploadAccept' => $constraints['accept'],
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $form
+     * @return array{max_bytes: int, max_kb: int, accept: string}
+     */
+    private function imageUploadConstraints(string $blockType, array $form): array
+    {
+        if ($blockType !== 'image') {
+            return ['max_bytes' => 0, 'max_kb' => 0, 'accept' => 'image/*'];
+        }
+
+        $preset = is_string($form['media_preset'] ?? null) ? $form['media_preset'] : null;
+
+        return $this->uploadPolicy->forPreset($preset);
+    }
+
+    private function uploadDisplayName(mixed $file): string
+    {
+        if (! $file instanceof UploadedFile) {
+            return 'Image';
+        }
+
+        $name = trim($file->getClientOriginalName());
+
+        return $name === '' ? 'Image' : $name;
     }
 
     /**

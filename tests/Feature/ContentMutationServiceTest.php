@@ -13,6 +13,7 @@ use Studeo\Content\Actions\CreateSectionAction;
 use Studeo\Content\Contracts\ContentActorResolver;
 use Studeo\Content\Contracts\ContentAuthorizationContext;
 use Studeo\Content\Contracts\ContentAuthorizer;
+use Studeo\Content\Contracts\ContentMediaResolver;
 use Studeo\Content\Data\CreateArticleInput;
 use Studeo\Content\Data\CreateBlockInput;
 use Studeo\Content\Data\CreateDocumentInput;
@@ -20,6 +21,7 @@ use Studeo\Content\Data\CreateSectionInput;
 use Studeo\Content\Enums\DocumentState;
 use Studeo\Content\Exceptions\InvalidHierarchyException;
 use Studeo\Content\Models\Document;
+use Studeo\Content\Services\NullContentMediaResolver;
 use Studeo\ContentLivewire\Support\BlockStateReader;
 use Studeo\ContentLivewire\Support\ContentMutationService;
 use Studeo\ContentLivewire\Support\InspectorFormMapper;
@@ -100,12 +102,12 @@ it('executes draft lifecycle, block updates, list item nesting bounds, and fail-
     $blockData = $reader->findBlock($draft->id, $listBlock->id);
     expect($blockData?->list()?->items)->toHaveCount(2);
 
-    // Media upload size cap
+    // Media upload fallback size cap when preset has no declared requirements
     Storage::fake('public');
     config(['content-livewire.upload_max_kb' => 1]);
     $oversized = UploadedFile::fake()->image('big.png', 100, 100)->size(2048);
 
-    expect(fn () => $mutations->uploadMedia($oversized))
+    expect(fn () => $mutations->uploadMedia($oversized, 'unknown-preset'))
         ->toThrow(ValidationException::class);
 
     // Focal coordinate clamping in InspectorFormMapper
@@ -130,4 +132,39 @@ it('executes draft lifecycle, block updates, list item nesting bounds, and fail-
 
     expect(fn () => app(ContentMutationService::class)->startDraft('page', 'svc-1'))
         ->toThrow(AuthorizationException::class);
+});
+
+it('aligns server-side media upload size limits with active preset requirements and falls back to upload_max_kb', function (): void {
+    Storage::fake('public');
+    bindLivewireTestActor('editor-1');
+
+    $mutations = app(ContentMutationService::class);
+
+    // Custom tiny preset (2 KB) rejects a 10 KB upload even when flat upload_max_kb is 10240
+    config(['content-livewire.upload_max_kb' => 10240]);
+    config(['images.presets.tiny' => [
+        'ratio' => null,
+        'widths' => [64],
+        'quality' => 80,
+        'max_bytes' => 2048,
+    ]]);
+    $tooLargeForTiny = UploadedFile::fake()->image('tiny.png', 64, 64)->size(10);
+
+    expect(fn () => $mutations->uploadMedia($tooLargeForTiny, 'tiny'))
+        ->toThrow(ValidationException::class);
+
+    // Larger preset (banner = 20 MB) is not undercut by a smaller flat upload_max_kb (1 KB)
+    config(['content-livewire.upload_max_kb' => 1]);
+    $withinBannerLimit = UploadedFile::fake()->image('wide.png', 120, 40)->size(5);
+    $stored = $mutations->uploadMedia($withinBannerLimit, 'banner');
+    expect($stored->preset)->toBe('banner')
+        ->and($stored->mediaRef)->not->toBe('');
+
+    // When resolver returns null requirements, uploadMedia falls back to upload_max_kb
+    app()->bind(ContentMediaResolver::class, NullContentMediaResolver::class);
+    $mutationsWithNullResolver = app(ContentMutationService::class);
+    $exceedsFallback = UploadedFile::fake()->image('fallback.png', 64, 64)->size(2048);
+
+    expect(fn () => $mutationsWithNullResolver->uploadMedia($exceedsFallback, 'banner'))
+        ->toThrow(ValidationException::class);
 });

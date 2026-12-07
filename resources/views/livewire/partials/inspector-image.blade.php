@@ -4,17 +4,31 @@
     $previewUrl = \Studeo\ContentLivewire\Support\ContentMarkup::safeUrl(is_string($form['preview_url'] ?? null) ? $form['preview_url'] : null);
     $frameOptions = is_array($presets['image_frames'] ?? null) ? $presets['image_frames'] : [];
     $uploadAllowed = $canUpload ?? true;
+    $uploadError = $errors->first('mediaUpload');
+    $stagedUploadName = is_string($form['staged_upload_name'] ?? null) ? trim($form['staged_upload_name']) : '';
+    $uploadInputId = 'content-image-upload-'.($blockId ?? 'new');
+    $uploadInputKey = $uploadInputId.'-'.substr(sha1((string) ($form['media_ref'] ?? '')), 0, 12);
     $canField = static fn (string $field): bool => ($editableFields ?? null) === null || in_array($field, $editableFields, true);
 @endphp
 <div class="space-y-4">
     @if ($canField('media_ref'))
         @if ($uploadAllowed)
-            <x-studeo::file-input
-                wire:model="mediaUpload"
-                data-content-image-upload
-                label="Upload image"
-                accept="image/*"
-            />
+            <div wire:key="{{ $uploadInputKey }}">
+                <x-studeo::file-input
+                    :id="$uploadInputId"
+                    wire:model="mediaUpload"
+                    data-content-image-upload
+                    label="Upload image"
+                    :accept="$uploadAccept ?? 'image/*'"
+                    :max-size="($uploadMaxBytes ?? 0) > 0 ? $uploadMaxBytes : null"
+                    :error="$uploadError !== '' ? $uploadError : null"
+                />
+            </div>
+            @if ($stagedUploadName !== '' && $uploadError === '')
+                <x-studeo::alert data-content-image-upload-staged variant="success">
+                    {{ $stagedUploadName }} uploaded. Click Save changes to apply it to this block.
+                </x-studeo::alert>
+            @endif
         @else
             <x-studeo::alert variant="warning">
                 Media uploads are not permitted for your account.

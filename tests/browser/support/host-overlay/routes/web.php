@@ -15,6 +15,7 @@ Route::get('/_harness/logout', function () {
     session()->forget('harness_denied_abilities');
     session()->forget('harness_allowed_abilities');
     session()->forget('harness_csp');
+    session()->forget('harness_image_max_bytes');
 
     return response()->json(['actor' => null]);
 });
@@ -60,4 +61,16 @@ Route::get('/_harness/allow-all', function () {
     session()->forget('harness_allowed_abilities');
 
     return response()->json(['denied' => []]);
+});
+
+Route::get('/_harness/image-max-bytes/{bytes}', function (int $bytes) {
+    session()->put('harness_image_max_bytes', max(1, $bytes));
+
+    return response()->json(['max_bytes' => max(1, $bytes)]);
+});
+
+Route::get('/_harness/image-max-bytes-clear', function () {
+    session()->forget('harness_image_max_bytes');
+
+    return response()->json(['max_bytes' => null]);
 });

@@ -1,5 +1,9 @@
 <div data-content-inspector-root>
     @if ($open)
+        @php
+            $canSaveBlock = in_array($blockType, ['text', 'image', 'list', 'cta', 'embed'], true)
+                || ($customEditorView !== null && view()->exists($customEditorView));
+        @endphp
         <aside
             data-studeo-scope
             data-content-inspector-drawer
@@ -13,9 +17,16 @@
                     <h3 class="text-base font-semibold">Block Inspector</h3>
                     <x-studeo::badge variant="accent">{{ $blockType }}</x-studeo::badge>
                 </div>
-                <x-studeo::button data-content-inspector-close size="sm" variant="ghost" wire:click="closeDrawer">
-                    Close
-                </x-studeo::button>
+                <div class="flex items-center gap-2">
+                    @if ($canSaveBlock)
+                        <x-studeo::button data-content-inspector-header-save size="sm" variant="primary" wire:click="saveBlock">
+                            Save
+                        </x-studeo::button>
+                    @endif
+                    <x-studeo::button data-content-inspector-close size="sm" variant="ghost" wire:click="closeDrawer">
+                        Close
+                    </x-studeo::button>
+                </div>
             </div>
 
             <div class="flex-1 space-y-4 overflow-y-auto p-5">
@@ -44,7 +55,7 @@
                 <x-studeo::button size="sm" variant="secondary" wire:click="closeDrawer">
                     Cancel
                 </x-studeo::button>
-                @if (in_array($blockType, ['text', 'image', 'list', 'cta', 'embed'], true) || ($customEditorView !== null && view()->exists($customEditorView)))
+                @if ($canSaveBlock)
                     <x-studeo::button data-content-inspector-save size="sm" variant="primary" wire:click="saveBlock">
                         Save changes
                     </x-studeo::button>

@@ -13,7 +13,7 @@
         "illuminate/view": "^13.0",
         "livewire/livewire": "^4.4",
         "studeo/blade-ui": "^0.1",
-        "studeo/content": "^0.1",
+        "studeo/content": "^0.2",
         "studeo/images": "^0.1"
     },
     "require-dev": {
